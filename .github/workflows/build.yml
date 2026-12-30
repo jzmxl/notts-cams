@@ -1,0 +1,42 @@
+name: Build iPhone app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+    inputs: { runner: { default: macos-15-intel } }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the route matching
+        run: test/run.sh
+      - run: brew install xcodegen && cd ios && xcodegen generate
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          cd ios && xcodebuild -project NottsCams.xcodeproj -scheme NottsCams -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | grep -E 'error|warning: var|BUILD|\*\*' | sort -u
+      - name: Package ipa
+        run: |
+          mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/NottsCams.app out/Payload/
+          cd out && zip -qry NottsCams.ipa Payload && unzip -tq NottsCams.ipa && rm -r Payload
+      - name: Take screenshots in a simulator
+        run: |
+          (cd ios && xcodebuild -project NottsCams.xcodeproj -scheme NottsCams -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build | tail -3)
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;print([d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'Pro Max' in d['name']][-1])")
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" ios/sim/Build/Products/Debug-iphonesimulator/NottsCams.app
+          APP=uk.co.jzmxl.nottscams
+          snap() { n=$1; shift; xcrun simctl terminate "$ID" $APP 2>/dev/null || true; xcrun simctl launch "$ID" $APP "$@"; sleep ${WAIT:-30}; xcrun simctl io "$ID" screenshot "out/$n.png"; }
+          WAIT=60 snap empty -look sign
+          for l in sign map control; do for t in route all saved; do snap $l-$t -testTrip YES -look $l -tab $t; done; done
+          for p in looks edit search camera; do snap panel-$p -testTrip YES -look map -testPanel $p; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: build, path: "out/*.*" }
+      - name: Add the download
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v1.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts Cams 1.0 (${{ github.run_number }})" --notes "NottsCams.ipa is unsigned, so sign it with your own certificate."
