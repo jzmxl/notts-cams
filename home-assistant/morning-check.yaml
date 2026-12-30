@@ -1,0 +1,140 @@
+# Notts Cams morning check, as a Home Assistant package.
+#
+# 1. Add the "Waze Travel Time" integration once, for any journey. It is free and needs no key.
+# 2. Change CHANGE_ME below to a long random word. Anyone who knows it can change your check.
+# 3. Change notify.notify to your phone, such as notify.mobile_app_my_iphone.
+# 4. In the app, open Settings, Morning check, and paste https://YOUR-HOME-ASSISTANT/api/webhook/THAT-WORD
+input_boolean:
+  notts_cams_check: { name: Notts Cams morning check, icon: mdi:traffic-light }
+input_datetime:
+  notts_cams_time: { name: Notts Cams check time, has_time: true, has_date: false }
+input_number:
+  notts_cams_slower: { name: Notts Cams minutes slower, min: 0, max: 60, step: 1, mode: box }
+  notts_cams_usual: { name: Notts Cams usual minutes, min: 0, max: 600, step: 0.1, mode: box }
+input_text:
+  notts_cams_name: { name: Notts Cams trip, max: 100 }
+  notts_cams_points: { name: Notts Cams stops, max: 255 }
+  notts_cams_days: { name: Notts Cams days, max: 40 }
+  notts_cams_picture: { name: Notts Cams picture, max: 255 }
+
+script:
+  notts_cams_check:
+    alias: "Notts Cams: check the journey"
+    mode: queued
+    fields:
+      place: { description: Where the trip ends }
+      points: { description: "Stops as latitude,longitude with ; between them" }
+      picture: { description: Web address of a camera picture }
+      slower: { description: "Only tell me if it is this many minutes slower. 0 is always" }
+      test: { description: Send a message whatever the time is }
+    sequence:
+      - variables:
+          stops: "{{ points.split(';') }}"
+          minutes: 0
+          usual: "{{ states('input_number.notts_cams_usual') | float(0) }}"
+      - repeat:
+          count: "{{ stops | count - 1 }}"
+          sequence:
+            - note: The line break stops Home Assistant turning "52.9,-1.1" into two numbers, as Waze needs text.
+              action: waze_travel_time.get_travel_times
+              data:
+                origin: "{{ stops[repeat.index - 1] | replace(',', ',\n') }}"
+                destination: "{{ stops[repeat.index] | replace(',', ',\n') }}"
+                region: eu
+                realtime: true
+              response_variable: found
+            - variables:
+                minutes: "{{ minutes + (found.routes | map(attribute='duration') | min) }}"
+      - variables:
+          gap: "{{ (minutes - usual) | round(0) | int if usual > 0 else 0 }}"
+      - if: "{{ test or slower == 0 or usual == 0 or gap >= slower }}"
+        then:
+          - action: notify.notify
+            data:
+              title: >-
+                {% if usual > 0 and gap > 0 %}{{ place }} is {{ gap }} min slower than usual
+                {%- elif usual > 0 and gap < 0 %}{{ place }} is {{ -gap }} min quicker than usual
+                {%- else %}{{ place }} is {{ minutes | round(0) | int }} min away{% endif %}
+              message: >-
+                {{ minutes | round(0) | int }} min now{{ ', usually ' ~ (usual | round(0) | int) if usual > 0 else '' }}.
+              data:
+                url: "nottscams://"
+                image: "{{ picture ~ '?t=' ~ (now().timestamp() | int) if picture else none }}"
+      - if: "{{ not test }}"
+        then:
+          - note: A slow average, so that one bad morning does not become the usual.
+            action: input_number.set_value
+            target: { entity_id: input_number.notts_cams_usual }
+            data:
+              value: "{{ (usual * 0.85 + minutes * 0.15 if usual > 0 else minutes) | round(1) }}"
+
+automation:
+  - id: notts_cams_settings
+    alias: "Notts Cams: settings from the app"
+    description: The app sends its morning check settings here.
+    mode: queued
+    triggers:
+      - trigger: webhook
+        webhook_id: CHANGE_ME
+        allowed_methods: [POST]
+        local_only: false
+    conditions:
+      - "{{ trigger.json.points is defined and trigger.json.points is match('^(-?[0-9.]+,-?[0-9.]+;)+-?[0-9.]+,-?[0-9.]+$') and trigger.json.points | length <= 255 }}"
+    actions:
+      - if: "{{ trigger.json.test | default(false) }}"
+        then:
+          - action: script.notts_cams_check
+            data:
+              place: "{{ trigger.json.name[:100] }}"
+              points: "{{ trigger.json.points }}"
+              picture: "{{ trigger.json.picture | default('') }}"
+              slower: 0
+              test: true
+        else:
+          - if: "{{ trigger.json.points != states('input_text.notts_cams_points') }}"
+            then:
+              - note: A different trip, so forget the old usual time.
+                action: input_number.set_value
+                target: { entity_id: input_number.notts_cams_usual }
+                data: { value: 0 }
+          - action: input_text.set_value
+            target: { entity_id: input_text.notts_cams_points }
+            data: { value: "{{ trigger.json.points }}" }
+          - action: input_text.set_value
+            target: { entity_id: input_text.notts_cams_name }
+            data: { value: "{{ trigger.json.name[:100] }}" }
+          - action: input_text.set_value
+            target: { entity_id: input_text.notts_cams_days }
+            data: { value: "{{ trigger.json.days }}" }
+          - action: input_text.set_value
+            target: { entity_id: input_text.notts_cams_picture }
+            data: { value: "{{ trigger.json.picture | default('') }}" }
+          - action: input_number.set_value
+            target: { entity_id: input_number.notts_cams_slower }
+            data: { value: "{{ trigger.json.slower | int(5) }}" }
+          - action: input_datetime.set_datetime
+            target: { entity_id: input_datetime.notts_cams_time }
+            data: { time: "{{ trigger.json.time }}" }
+          - action: "input_boolean.turn_{{ 'on' if trigger.json.on else 'off' }}"
+            target: { entity_id: input_boolean.notts_cams_check }
+
+  - id: notts_cams_morning
+    alias: "Notts Cams: morning check"
+    description: Works out the journey in traffic and tells you if it is slow.
+    mode: single
+    triggers:
+      - trigger: time
+        at: input_datetime.notts_cams_time
+    conditions:
+      - condition: state
+        entity_id: input_boolean.notts_cams_check
+        state: "on"
+      - "{{ now().strftime('%a') | lower in states('input_text.notts_cams_days').split(',') }}"
+    actions:
+      - action: script.notts_cams_check
+        data:
+          place: "{{ states('input_text.notts_cams_name') }}"
+          points: "{{ states('input_text.notts_cams_points') }}"
+          picture: "{{ states('input_text.notts_cams_picture') }}"
+          slower: "{{ states('input_number.notts_cams_slower') | int(5) }}"
+          test: false

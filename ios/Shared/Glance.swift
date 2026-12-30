@@ -197,7 +197,7 @@ struct TripTime: View {
 
     private var busy: String? {
         let names = entry.along.filter { $0.busy == .busy }.map(\.camera.title)
-        return names.isEmpty ? nil : "Busy at \(names.prefix(2).joined(separator: " and "))" + (names.count > 2 ? " and \(names.count - 2) more" : "")
+        return names.isEmpty ? nil : "Busy at \(names.prefix(2).joined(separator: names.count > 2 ? ", " : " and "))" + (names.count > 2 ? " and \(names.count - 2) more" : "")
     }
 
     private var dots: some View {

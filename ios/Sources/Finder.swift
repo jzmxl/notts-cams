@@ -16,9 +16,8 @@ actor VehicleCounter {
     private func load() throws -> MLModel {
         if let model { return model }
         let setup = MLModelConfiguration()
-        #if targetEnvironment(simulator)
-        setup.computeUnits = .cpuOnly
-        #endif
+        // The graphics chip isn't available to an app in the background.
+        setup.computeUnits = .cpuAndNeuralEngine
         guard let u = Bundle.main.url(forResource: "VehicleFinder", withExtension: "mlmodelc") else { throw CocoaError(.fileNoSuchFile) }
         let m = try MLModel(contentsOf: u, configuration: setup)
         model = m
@@ -60,16 +59,19 @@ actor VehicleCounter {
         guard let out = try load().prediction(from: input).featureValue(for: "found")?.multiArrayValue else { throw CocoaError(.featureUnsupported) }
         // Each row is the middle x, middle y, width, height and how sure it is.
         let values = MLShapedArray<Float>(converting: out)
-        var found: [(box: Box, sure: Double)] = []
+        var found: [(box: Box, sure: Double)] = [], broken = false
         values.withUnsafeShapedBufferPointer { p, shape, strides in
             for i in 0..<shape[0] {
                 let at = i * strides[0], step = strides[1]
                 let sure = Double(p[at + 4 * step])
+                if !(sure <= 1.01) { broken = true }
                 guard sure > 0.3 else { continue }
                 let bw = Double(p[at + 2 * step]) / fitted.width, bh = Double(p[at + 3 * step]) / fitted.height
                 found.append((Box(x: Double(p[at]) / fitted.width - bw / 2, y: Double(p[at + step]) / fitted.height - bh / 2, w: bw, h: bh), sure))
             }
         }
+        // No rating is better than a wrong one.
+        guard !broken else { throw CocoaError(.featureUnsupported) }
         return found
     }
 }

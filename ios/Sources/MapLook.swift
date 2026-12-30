@@ -191,7 +191,7 @@ struct MapLook: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(now.title).font(style.font(17, .bold)).lineLimit(1).minimumScaleFactor(0.8)
                 HStack(spacing: 4) {
-                    Text(onRoute ? "Camera \(index + 1) of \(strip.count)" : now.area)
+                    Text(onRoute ? "Camera \(index + 1) of \(strip.count)," : "\(now.area),")
                     Counted(camera: now)
                 }
                 .font(style.font(14)).foregroundStyle(style.dim).lineLimit(1)
