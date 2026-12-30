@@ -24,7 +24,7 @@ for c,a in ims.items():
     x=np.full((640,640,3),114,np.float32);x[:H]=np.asarray(a,np.float32)[:,:,::-1];o=s.run(None,{s.get_inputs()[0].name:x.transpose(2,0,1)[None]})[0][0]
     p=np.concatenate([(o[:,:2]+G)*S,np.exp(o[:,2:4])*S,(o[:,4:5]*o[:,[7,8,10,12]]).max(1,keepdims=True)],1);out=[f'onnx {boxes(p)}']
     for m in ('f32','f16','q8'):
-        for u in ('CPU_ONLY','ALL'):
+        for u in ('CPU_ONLY','CPU_AND_NE','ALL'):
             try:
                 r=ct.models.MLModel(f'{m}.mlpackage',compute_units=getattr(ct.ComputeUnit,u)).predict({'image':a})['found'];out.append(f'{m} {u} {boxes(r)} max {r[:,4].max():.2f} {r.shape} {r.dtype}')
             except Exception as e: out.append(f'{m} {u} ERR {str(e)[:120]}')
