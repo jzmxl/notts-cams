@@ -18,7 +18,7 @@ struct MapLook: View {
             }
         } else {
             map
-                .safeAreaInset(edge: .top, spacing: 0) { top.padding(.horizontal, 12).padding(.top, 4) }
+                .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { top }.padding(.horizontal, 12).padding(.top, 4) }
                 .safeAreaInset(edge: .bottom, spacing: 0) { drawer }
                 .onChange(of: lines, initial: true) { frame() }
                 .onChange(of: model.tab) { frame() }
@@ -47,14 +47,19 @@ struct MapLook: View {
                     Marker(leg.to.name, systemImage: "flag.fill", coordinate: leg.to.spot.point).tint(style.text)
                 }
             }
+            if onRoute {
+                ForEach(model.legs) { leg in
+                    ForEach(leg.incidents) { i in
+                        Annotation("", coordinate: place(of: i, on: leg), anchor: .center) {
+                            Button { show(.incidents) } label: { Warning(kind: i.incident.kind).frame(width: 34, height: 31) }
+                                .buttonStyle(.plain).accessibilityLabel(i.incident.title)
+                        }
+                    }
+                }
+            }
             ForEach(strip) { c in
                 Annotation("", coordinate: c.spot.point, anchor: .center) {
-                    let on = model.picked == c.id
-                    Circle().fill(on ? style.accent : .white)
-                        .stroke(on ? .white : style.accent, lineWidth: 3)
-                        .frame(width: on ? 24 : 14, height: on ? 24 : 14)
-                        .padding(8).contentShape(.circle)
-                        .accessibilityLabel(c.name)
+                    Pin(camera: c, on: model.picked == c.id)
                 }
                 .tag(c.id)
             }
@@ -62,6 +67,16 @@ struct MapLook: View {
         .mapStyle(.standard(pointsOfInterest: .excludingAll, showsTraffic: true))
         .mapControls { MapCompass(); MapScaleView() }
         .onMapCameraChange(frequency: .onEnd) { now in look(at: now.region) }
+    }
+
+    /// Where the route meets it, as some sources only give a rough point.
+    private func place(of met: Leg.Met, on leg: Leg) -> CLLocationCoordinate2D {
+        var gone = 0.0
+        for (a, b) in zip(leg.line, leg.line.dropFirst()) {
+            gone += Spot(a).metres(to: Spot(b))
+            if gone >= met.along { return b }
+        }
+        return leg.to.spot.point
     }
 
     /// Lists the cameras inside the map, nearest the middle first.
@@ -117,6 +132,18 @@ struct MapLook: View {
             }
             .padding(6).padding(.leading, 10)
             .background { RoundedRectangle(cornerRadius: 16).fill(.white).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
+            if let alerts = model.alerts {
+                Button { if !model.incidents.isEmpty { show(.incidents) } } label: {
+                    HStack {
+                        Text(alerts).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if !model.incidents.isEmpty { Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
+                    }
+                    .font(style.font(15, .semi)).foregroundStyle(.white).padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(style.text, in: .rect(cornerRadius: 12)).contentShape(.rect)
+                }
+                .buttonStyle(.plain).padding(.top, 6)
+            }
         }
     }
 
@@ -165,7 +192,7 @@ struct MapLook: View {
                 Text(now.title).font(style.font(17, .bold)).lineLimit(1).minimumScaleFactor(0.8)
                 HStack(spacing: 4) {
                     Text(onRoute ? "Camera \(index + 1) of \(strip.count)" : now.area)
-                    Taken(camera: now, prefix: "at ")
+                    Counted(camera: now)
                 }
                 .font(style.font(14)).foregroundStyle(style.dim).lineLimit(1)
             }
@@ -180,7 +207,7 @@ struct MapLook: View {
                 LazyHStack(spacing: 6) {
                     ForEach(strip) { c in
                         Button { withAnimation { model.picked = c.id } } label: {
-                            Picture(camera: c, small: true).frame(width: 76, height: 48).clipShape(.rect(cornerRadius: 9))
+                            Picture(camera: c, small: true, tag: .dot).frame(width: 76, height: 48).clipShape(.rect(cornerRadius: 9))
                                 .overlay { if c.id == now.id { RoundedRectangle(cornerRadius: 9).strokeBorder(style.accent, lineWidth: 3) } }
                         }
                         .buttonStyle(.plain).id(c.id)
@@ -232,6 +259,20 @@ struct MapLook: View {
             }
             .padding(14)
         }
+    }
+}
+
+private struct Pin: View {
+    let camera: Camera
+    let on: Bool
+    @Environment(\.style) private var style
+    var body: some View {
+        let busy = Pictures.shared.feed(camera).rated?.busy
+        Circle().fill(busy?.fill ?? .white)
+            .stroke(on ? style.accent : style.text, lineWidth: on ? 5 : 2.5)
+            .frame(width: on ? 25 : 16, height: on ? 25 : 16)
+            .padding(8).contentShape(.circle)
+            .accessibilityLabel([camera.name, busy?.word].compactMap(\.self).joined(separator: ", "))
     }
 }
 

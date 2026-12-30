@@ -1,27 +1,36 @@
 name: Build iPhone app
 on:
-  push: { branches: [main] }
+  push: { branches: [main], paths-ignore: ['**.md'] }
   workflow_dispatch:
     inputs: { runner: { default: macos-15-intel } }
 permissions: { contents: write }
+concurrency: { group: build, cancel-in-progress: true }
 jobs:
   build:
     runs-on: ${{ inputs.runner || 'macos-15-intel' }}
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Check the route matching
+      - name: Check the route matching and ratings
         run: test/run.sh
       - run: brew install xcodegen && cd ios && xcodegen generate
       - name: Build unsigned app
         run: |
           set -o pipefail
           cd ios && xcodebuild -project NottsCams.xcodeproj -scheme NottsCams -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build | grep -E 'error|warning: var|BUILD|\*\*' | sort -u
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            "OTHER_SWIFT_FLAGS=\$(inherited) -Xfrontend -solver-expression-time-threshold=900" build | grep -E 'error|BUILD|\*\*' | sort -u
       - name: Package ipa
         run: |
+          APP=out/Payload/NottsCams.app
           mkdir -p out/Payload && cp -R ios/build/Build/Products/Release-iphoneos/NottsCams.app out/Payload/
-          cd out && zip -qry NottsCams.ipa Payload && unzip -tq NottsCams.ipa && rm -r Payload
+          test -d $APP/VehicleFinder.mlmodelc && test -d $APP/PlugIns/NottsCamsWidgets.appex
+          # Not a real signature. It only tells signing tools that the app and its widgets share a folder.
+          codesign -f -s - --entitlements ios/group.entitlements $APP/PlugIns/NottsCamsWidgets.appex
+          codesign -f -s - --entitlements ios/group.entitlements $APP
+          cd out && zip -qry NottsCams.ipa Payload
+          rm -r Payload/NottsCams.app/PlugIns && codesign -f -s - Payload/NottsCams.app && zip -qry NottsCams-without-widgets.ipa Payload
+          unzip -tq NottsCams.ipa && unzip -tq NottsCams-without-widgets.ipa && rm -r Payload
       - name: Take screenshots in a simulator
         run: |
           (cd ios && xcodebuild -project NottsCams.xcodeproj -scheme NottsCams -configuration Debug -sdk iphonesimulator \
@@ -30,17 +39,21 @@ jobs:
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" ios/sim/Build/Products/Debug-iphonesimulator/NottsCams.app
           APP=uk.co.jzmxl.nottscams
-          snap() { n=$1; shift; xcrun simctl terminate "$ID" $APP 2>/dev/null || true; xcrun simctl launch "$ID" $APP "$@"; sleep ${WAIT:-30}; xcrun simctl io "$ID" screenshot "out/$n.png"; }
-          # A first run from Radford: type an address, pick the first match, and see the cameras on the way.
+          snap() { n=$1; shift; xcrun simctl terminate "$ID" $APP 2>/dev/null || true; xcrun simctl launch "$ID" $APP "$@"; sleep ${WAIT:-35}; xcrun simctl io "$ID" screenshot "out/$n.png"; }
           xcrun simctl location "$ID" set 52.9610,-1.1760; xcrun simctl privacy "$ID" grant location $APP
-          WAIT=60 snap empty -look map
-          snap search -look map -testPanel search -testQuery "Arnold Leisure Centre"
-          WAIT=45 snap address -look sign -testPanel search -testQuery "Arnold Leisure Centre" -testPick YES
-          for l in sign map control; do snap $l-route -testTrip YES -look $l; snap $l-all -testTrip YES -look $l -tab all; done
-          snap camera -testTrip YES -look map -testPanel camera
+          # National Highways pictures stay out of these, as they may not be passed on.
+          WAIT=75 snap map-route -look map -testTrip YES -testIncident YES
+          for l in sign control; do snap $l-route -testTrip YES -testIncident YES -look $l; done
+          snap map-all -testTrip YES -look map -tab all
+          snap incidents -testTrip YES -testIncident YES -look map -testPanel incidents
+          snap settings -testTrip YES -look map -testPanel settings
+          WAIT=65 snap widgets -testTrip YES -look map -testPanel widgets
+          WAIT=200 snap camera -testTrip YES -look map -testPanel camera
+          xcrun simctl spawn "$ID" log show --last 12m --predicate 'process == "NottsCams" AND messageType == fault' --style compact | tail -20 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: build, path: "out/*.*" }
       - name: Add the download
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v1.0-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts Cams 1.0 (${{ github.run_number }})" --notes "NottsCams.ipa is unsigned, so sign it with your own certificate."
+        # Wait until the camera watching has been added.
+        run: test $(wc -c < ios/Shared/learned.json) -lt 100 || gh release create "v1.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts Cams 1.1 (${{ github.run_number }})" --notes "NottsCams.ipa is the app with its Home Screen widgets. If your signing tool can't handle widgets, use NottsCams-without-widgets.ipa. Both are unsigned, so sign with your own certificate."

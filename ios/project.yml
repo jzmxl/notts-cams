@@ -1,13 +1,14 @@
 name: NottsCams
 options: { bundleIdPrefix: uk.co.jzmxl, deploymentTarget: { iOS: "18.0" } }
 settings:
-  base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1", MARKETING_VERSION: "1.0", CURRENT_PROJECT_VERSION: "1", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
+  base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1", MARKETING_VERSION: "1.1", CURRENT_PROJECT_VERSION: "1", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
 targets:
   NottsCams:
     type: application
     platform: iOS
-    sources: [Sources, Fonts, Assets.xcassets]
-    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.nottscams } }
+    sources: [Sources, Shared, Fonts, Assets.xcassets]
+    dependencies: [{ target: NottsCamsWidgets, embed: true }]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.nottscams, CODE_SIGN_ENTITLEMENTS: group.entitlements } }
     info:
       path: Info.plist
       properties:
@@ -18,4 +19,25 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocationWhenInUseUsageDescription: Starts your route from where you are and finds the cameras nearest to you.
+        CFBundleURLTypes: [{ CFBundleURLName: nottscams, CFBundleURLSchemes: [nottscams] }]
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [uk.co.jzmxl.nottscams.refresh]
         UIAppFonts: [Overpass-Medium.ttf, Overpass-Bold.ttf, Overpass-ExtraBold.ttf, Figtree-Medium.ttf, Figtree-SemiBold.ttf, Figtree-Bold.ttf, IBMPlexSansCond-Medium.ttf, IBMPlexSansCond-SemiBold.ttf, IBMPlexSansCond-Bold.ttf]
+  NottsCamsWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - path: Shared
+        excludes: [learned.json]
+      - path: Fonts
+        includes: ["Figtree-*.ttf"]
+    settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: uk.co.jzmxl.nottscams.widgets, ASSETCATALOG_COMPILER_APPICON_NAME: "", CODE_SIGN_ENTITLEMENTS: group.entitlements } }
+    info:
+      path: WidgetInfo.plist
+      properties:
+        CFBundleDisplayName: Notts Cams
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+        UIAppFonts: [Figtree-Medium.ttf, Figtree-SemiBold.ttf, Figtree-Bold.ttf]

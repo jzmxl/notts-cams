@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 enum Look: String, CaseIterable, Identifiable {
     case sign, map, control
@@ -35,6 +36,7 @@ struct Style {
     let ground, panel, text, dim, accent, onAccent, blank, warn: Color
     let radius: CGFloat
     let scheme: ColorScheme
+    var alarm: Color { scheme == .dark ? .hex(0xFF9C8F) : .hex(0xA81C1C) }
 
     func font(_ size: CGFloat, _ weight: Weight = .medium) -> Font {
         let cut = switch weight {
@@ -57,12 +59,13 @@ extension Color {
 extension EnvironmentValues { @Entry var style: Style = Look.map.style }
 
 enum Panel: Identifiable {
-    case search(replacing: Stop.ID?), edit, looks, camera(Camera)
+    case search(replacing: Stop.ID?), edit, settings, incidents, camera(Camera)
     var id: String {
         switch self {
         case .search(let s): "search \(s?.uuidString ?? "")"
         case .edit: "edit"
-        case .looks: "looks"
+        case .settings: "settings"
+        case .incidents: "incidents"
         case .camera(let c): "camera \(c.id)"
         }
     }
@@ -77,13 +80,19 @@ struct NottsCamsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Root().environment(model)
+            Root().environment(model).onOpenURL { model.open($0) }
         }
         .onChange(of: phase, initial: true) { _, now in
+            if now == .background {
+                Ratings.shared.save()
+                WidgetCenter.shared.reloadAllTimelines()
+                Model.askForRefresh()
+            }
             guard now == .active else { return }
             model.freshen()
             Task { await model.refreshList() }
         }
+        .backgroundTask(.appRefresh(Model.refresh)) { await model.backgroundRefresh() }
     }
 }
 
@@ -109,7 +118,8 @@ struct Root: View {
                 switch which {
                 case .search(let old): SearchSheet(replacing: old)
                 case .edit: EditSheet()
-                case .looks: LooksSheet()
+                case .settings: SettingsSheet()
+                case .incidents: IncidentsSheet()
                 case .camera: EmptyView()
                 }
             }
@@ -121,13 +131,28 @@ struct Root: View {
         }
         // White status bar text on the green sign.
         .modifier(Dressed(style: style, bar: model.look == .sign ? .dark : nil))
+        .onChange(of: model.opened) { _, new in
+            guard let new else { return }
+            panel = nil
+            viewing = new
+            model.opened = nil
+        }
+        // Keep every camera on the route rated while the app is open.
+        .task(id: model.routeCameras.map(\.id)) {
+            while !Task.isCancelled, !model.routeCameras.isEmpty {
+                await Pictures.shared.load(Array(model.routeCameras.prefix(60)))
+                try? await Task.sleep(for: .seconds(75))
+            }
+        }
         .task { openForTest() }
+        .overlay { if UserDefaults.standard.string(forKey: "testPanel") == "widgets" { WidgetTest() } }
     }
 
     /// The build takes screenshots with these.
     private func openForTest() {
         switch UserDefaults.standard.string(forKey: "testPanel") {
-        case "looks": panel = .looks
+        case "settings": panel = .settings
+        case "incidents": panel = .incidents
         case "edit": panel = .edit
         case "search": panel = .search(replacing: nil)
         case "camera": viewing = model.camera("20")
@@ -199,7 +224,7 @@ struct RouteNote: View {
             switch model.plan {
             case .idle:
                 Text("Where are you going?").font(style.font(24, .bold))
-                Text("Add one or more addresses to see every camera on the way.").font(style.font(16)).foregroundStyle(style.dim)
+                Text("Add one or more addresses to see every camera on the way. Check before you set off, not while driving.").font(style.font(16)).foregroundStyle(style.dim)
                 Button("Add an address") { show(.search(replacing: nil)) }.buttonStyle(Fill())
             case .working:
                 ProgressView()
@@ -212,7 +237,7 @@ struct RouteNote: View {
                 }
             case .ready:
                 Text("No cameras on this route").font(style.font(20, .bold))
-                Text("The cameras only cover Nottingham and Nottinghamshire.").font(style.font(16)).foregroundStyle(style.dim)
+                Text("Most cameras are in Nottinghamshire. Motorway cameras can be turned on in Settings.").font(style.font(16)).foregroundStyle(style.dim)
             }
         }
         .multilineTextAlignment(.center)
@@ -233,11 +258,22 @@ extension Model {
     /// "23 min in traffic now, 9 km, 21 cameras"
     var summary: String {
         let n = routeCameras.count
-        return "\(Self.time(seconds)) in traffic now, \(Self.miles(metres)), \(n) camera\(n == 1 ? "" : "s")"
+        return "\(Journey.time(seconds)) in traffic now, \(Self.miles(metres)), \(n) camera\(n == 1 ? "" : "s")"
     }
-    static func time(_ s: Double) -> String {
-        let m = max(1, Int((s / 60).rounded()))
-        return m < 60 ? "\(m) min" : "\(m / 60) hr \(m % 60) min"
+    /// "2 busy spots, 1 roadworks", or nothing if all is well.
+    var alerts: String? {
+        let n = busySpots.count
+        let parts = [n == 0 ? "" : "\(n) busy spot\(n == 1 ? "" : "s")", Incident.summary(incidents)].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// nottscams://camera/20 or nottscams://trip/<its id>
+    func open(_ link: URL) {
+        switch link.host() {
+        case "camera": opened = camera(link.lastPathComponent)
+        case "trip": if let t = trips.first(where: { $0.id.uuidString == link.lastPathComponent }) { open(t) }
+        default: break
+        }
     }
     static func miles(_ m: Double) -> String { String(format: m < 16_093 ? "%.1f miles" : "%.0f miles", m / 1609.34) }
 }
@@ -377,7 +413,7 @@ struct Bar: View {
             item("Route", .route)
             item("All cameras", .all)
             item("Saved", .saved)
-            IconButton(icon: "paintpalette", label: "Change look") { show(.looks) }
+            IconButton(icon: "gearshape", label: "Settings and looks") { show(.settings) }
         }
         .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
         .background(style.panel.ignoresSafeArea())
@@ -394,5 +430,33 @@ struct Bar: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Shows the widgets for a screenshot, as the simulator cannot put them on its Home Screen by itself.
+private struct WidgetTest: View {
+    @State private var one = CameraEntry(date: .now)
+    @State private var trip = TripEntry(date: .now)
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 14) { card(one, one.camera?.title ?? "", one.line, 14).frame(width: 170, height: 170); time(true).frame(width: 170, height: 170) }
+            card(trip.picture ?? one, trip.title, trip.line, 17).frame(width: 364, height: 170)
+            time(false).frame(width: 364, height: 170)
+            HStack(spacing: 14) { TripTime(entry: TripEntry(date: .now), small: true).padding(16).background(.white).clipShape(.rect(cornerRadius: 24)).frame(width: 170, height: 170); Spacer() }.frame(width: 354)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.hex(0x31506B)).ignoresSafeArea()
+        .task {
+            try? await Task.sleep(for: .seconds(22))
+            one = await Load.camera("2")
+            var t = await Load.entry(nil, from: nil, to: nil)
+            t.picture = await Load.camera("20")
+            trip = t
+        }
+    }
+    private func card(_ e: CameraEntry, _ title: String, _ line: String, _ size: CGFloat) -> some View {
+        Color.clear.overlay { PictureBack(entry: e) }.overlay { PictureCard(entry: e, title: title, line: line, size: size) }.clipShape(.rect(cornerRadius: 24))
+    }
+    private func time(_ small: Bool) -> some View {
+        TripTime(entry: trip, small: small).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white).clipShape(.rect(cornerRadius: 24))
     }
 }

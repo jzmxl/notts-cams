@@ -170,91 +170,6 @@ struct EditSheet: View {
     }
 }
 
-// MARK: Choosing a look
-
-struct LooksSheet: View {
-    @Environment(Model.self) private var model
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        let style = model.look.style
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Choose a look").font(style.font(22, .bold))
-                    Spacer()
-                    Button("Done") { dismiss() }.font(style.font(17, .semi)).foregroundStyle(style.text).frame(minHeight: 44)
-                }
-                ForEach(Look.allCases) { option in
-                    let on = option == model.look
-                    Button { model.look = option } label: {
-                        HStack(spacing: 14) {
-                            Mini(look: option)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(option.name).font(option.style.font(19, .bold))
-                                Text(option.about).font(style.font(15)).foregroundStyle(style.dim)
-                            }
-                            Spacer(minLength: 0)
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(on ? style.accent : style.dim)
-                        }
-                        .multilineTextAlignment(.leading).padding(12)
-                        .background(style.panel, in: .rect(cornerRadius: 14))
-                        .overlay { if on { RoundedRectangle(cornerRadius: 14).strokeBorder(style.accent, lineWidth: 2.5) } }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(16)
-        }
-        .foregroundStyle(style.text).background(style.ground.ignoresSafeArea())
-        .presentationDetents([.fraction(0.62), .large])
-    }
-}
-
-/// A tiny drawing of each look.
-private struct Mini: View {
-    let look: Look
-    var body: some View {
-        let s = look.style
-        ZStack(alignment: .top) {
-            s.ground
-            switch look {
-            case .sign:
-                VStack(spacing: 0) {
-                    s.accent.frame(height: 32).overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.white, lineWidth: 1.5).padding(5) }
-                    HStack(spacing: 5) {
-                        Color.hex(0x2C3330).frame(width: 7)
-                        VStack(spacing: 5) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 2).fill(Color.hex(0x9FB0A8)) } }.padding(.vertical, 5)
-                    }
-                    .padding(.horizontal, 5)
-                }
-            case .map:
-                VStack(spacing: 0) {
-                    Path { p in
-                        p.move(to: .init(x: 48, y: 9)); p.addLine(to: .init(x: 20, y: 24)); p.addLine(to: .init(x: 36, y: 38)); p.addLine(to: .init(x: 26, y: 52))
-                    }
-                    .stroke(s.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)).frame(height: 56).background(Color.hex(0xDCE3E9))
-                    VStack(spacing: 4) {
-                        RoundedRectangle(cornerRadius: 3).fill(Color.hex(0x9DB0C2))
-                        HStack(spacing: 3) { ForEach(0..<3, id: \.self) { _ in RoundedRectangle(cornerRadius: 1.5).fill(Color.hex(0x9DB0C2)) } }.frame(height: 9)
-                    }
-                    .padding(5).background(.white)
-                }
-            case .control:
-                VStack(spacing: 4) {
-                    VStack(spacing: 0) { Color.hex(0x5A6864); s.accent.frame(height: 6) }.frame(height: 36)
-                    ForEach(0..<3, id: \.self) { _ in HStack(spacing: 4) { ForEach(0..<3, id: \.self) { _ in Color.hex(0x44504C) } } }
-                }
-                .padding(5)
-            }
-        }
-        .frame(width: 66, height: 104).clipShape(.rect(cornerRadius: 9))
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.gray.opacity(0.35)) }
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: One camera, full screen
 
 struct Viewer: View {
@@ -267,6 +182,9 @@ struct Viewer: View {
     @State private var pinched = 1.0
     @State private var shift = CGSize.zero
     @State private var dragged = CGSize.zero
+    @State private var moments: [Moment] = []
+    @State private var replaying: Moment?
+    @State private var playing: Task<Void, Never>?
 
     /// Steps along the route if the camera is on it.
     private var others: [Camera] {
@@ -280,15 +198,21 @@ struct Viewer: View {
             HStack {
                 IconButton(icon: "xmark", label: "Close") { dismiss() }
                 Spacer()
-                IconButton(icon: "arrow.clockwise", label: "Refresh") { Task { await Pictures.shared.feed(camera.id).load(force: true) } }
+                IconButton(icon: "arrow.clockwise", label: "Refresh") { Task { await Pictures.shared.feed(camera).load(force: true) } }
                 IconButton(icon: model.isFavourite(camera) ? "heart.fill" : "heart", label: model.isFavourite(camera) ? "Remove from saved" : "Save camera", strong: model.isFavourite(camera)) {
                     model.toggleFavourite(camera)
                 }
             }
             .padding(.horizontal, 12)
             Spacer(minLength: 0)
-            Picture(camera: camera, whole: true)
-                .aspectRatio(16 / 9, contentMode: .fit)
+            Group {
+                if let image = replaying?.image {
+                    Color.clear.overlay { Image(uiImage: image).resizable().aspectRatio(contentMode: .fit) }
+                } else {
+                    Picture(camera: camera, whole: true, tag: .none)
+                }
+            }
+                .aspectRatio(camera.source == .nottinghamshire ? 16 / 9 : 4 / 3, contentMode: .fit)
                 .scaleEffect(zoom * pinched).offset(x: shift.width + dragged.width, y: shift.height + dragged.height)
                 .gesture(MagnifyGesture()
                     .onChanged { pinched = $0.magnification }
@@ -301,9 +225,19 @@ struct Viewer: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(camera.title).font(style.font(24, .bold))
                 if let roads = camera.roads { Text(roads).font(style.font(17)) }
-                HStack(spacing: 4) { Text("\(camera.area), camera \(camera.id)"); Taken(camera: camera, prefix: "at ") }.font(style.font(16)).foregroundStyle(style.dim)
+                HStack(spacing: 8) {
+                    if let busy = replaying == nil ? Pictures.shared.feed(camera).rated?.busy : nil { BusyTag(busy: busy) }
+                    if let replaying {
+                        Text("\(replaying.at.formatted(date: .omitted, time: .shortened))\(replaying.count.map { ", \($0) vehicle\($0 == 1 ? "" : "s")" } ?? "")")
+                    } else {
+                        Counted(camera: camera)
+                    }
+                }
+                .font(style.font(17)).foregroundStyle(style.dim).frame(minHeight: 30)
+                Text(camera.source == .highways ? camera.credit : "\(camera.area). \(camera.credit), camera \(camera.id.filter(\.isNumber))").font(style.font(14)).foregroundStyle(style.dim)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16)
+            replay.padding(.horizontal, 16)
             Spacer(minLength: 0)
             if others.count > 1, let i = others.firstIndex(of: camera) {
                 HStack(spacing: 10) {
@@ -316,11 +250,89 @@ struct Viewer: View {
         }
         .padding(.vertical, 8)
         .foregroundStyle(style.text).background(style.ground.ignoresSafeArea())
+        .task(id: "\(camera.id) \(Pictures.shared.feed(camera).when) \(Pictures.shared.feed(camera).rated?.count ?? -1)") {
+            // The picture is filed just after it is rated.
+            try? await Task.sleep(for: .milliseconds(300))
+            moments = Array(await History.shared.recent(camera.id).suffix(24))
+        }
+        .onDisappear { playing?.cancel() }
+    }
+
+    // MARK: Last half hour
+
+    @ViewBuilder private var replay: some View {
+        if moments.count > 1 {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    let top = max(6, moments.compactMap(\.count).max() ?? 0)
+                    ForEach(moments) { m in
+                        let on = m == (replaying ?? moments.last)
+                        UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3).fill(on ? style.accent : Color.hex(0x5C6B66))
+                            .frame(height: 8 + 72 * Double(m.count ?? 0) / Double(top))
+                            .frame(maxWidth: 60, maxHeight: 80, alignment: .bottom)
+                    }
+                }
+                .frame(height: 80).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+                .overlay { GeometryReader { g in Color.clear.contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { scrub($0.location.x, in: g.size.width) }) } }
+                .accessibilityElement().accessibilityLabel("Vehicles in the last half hour")
+                .accessibilityValue(moments.compactMap(\.count).map(String.init).joined(separator: ", "))
+                HStack(spacing: 14) {
+                    Button(playing == nil ? "Play" : "Stop") { play() }.buttonStyle(Fill())
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let trend = Trend(moments.compactMap(\.count)) { Text(trend.rawValue).font(style.font(17, .semi)) }
+                        Text("Since \(moments[0].at.formatted(date: .omitted, time: .shortened))").font(style.font(15)).foregroundStyle(style.dim)
+                    }
+                    Spacer(minLength: 0)
+                    if replaying != nil { Button("Latest") { stop(); replaying = nil }.buttonStyle(Fill(kind: .soft)) }
+                }
+            }
+        } else {
+            Text("Leave the app open to build up the last half hour here.").font(style.font(15)).foregroundStyle(style.dim).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func scrub(_ x: Double, in width: Double) {
+        stop()
+        // Bars stop growing at 60 points, so few of them do not fill the row.
+        let each = min(63, (width + 3) / Double(moments.count))
+        replaying = moments[min(moments.count - 1, max(0, Int(x / each)))]
+    }
+
+    private func stop() { playing?.cancel(); playing = nil }
+
+    private func play() {
+        if playing != nil { return stop() }
+        playing = Task {
+            for m in moments {
+                replaying = m
+                try? await Task.sleep(for: .milliseconds(550))
+                if Task.isCancelled { return }
+            }
+            replaying = nil
+            playing = nil
+        }
     }
 
     private func go(_ c: Camera) {
+        stop()
+        replaying = nil
+        moments = []
         now = c
         model.picked = c.id
         zoom = 1; shift = .zero
+    }
+}
+
+/// "6 vehicles at 12:40"
+struct Counted: View {
+    let camera: Camera
+    var body: some View {
+        let feed = Pictures.shared.feed(camera)
+        if feed.state == .ok, let n = feed.rated?.count {
+            Text("\(n) vehicle\(n == 1 ? "" : "s"), \(feed.stamp)")
+        } else {
+            Taken(camera: camera)
+        }
     }
 }

@@ -116,9 +116,17 @@ private struct Road: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                Text(model.summary).font(style.font(16, .semi))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.summary).font(style.font(16, .semi))
+                    if let alerts = model.alerts { Text(alerts).font(style.font(16, .semi)).foregroundStyle(style.alarm) }
+                }
                 ForEach(model.legs) { leg in
-                    ForEach(leg.cameras) { SignCard(camera: $0) }
+                    ForEach(leg.items) { item in
+                        switch item {
+                        case .camera(let c): SignCard(camera: c)
+                        case .incident(let i): IncidentRow(incident: i).padding(12).background(.white, in: .rect(cornerRadius: 8))
+                        }
+                    }
                     Text(model.legs.count > 1 ? "Stop \(leg.id + 1): \(leg.to.name)" : leg.to.name)
                         .font(style.font(18, .bold)).padding(.top, 3)
                         .padding(.horizontal, 12).padding(.vertical, 8)

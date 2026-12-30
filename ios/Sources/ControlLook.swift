@@ -50,7 +50,7 @@ struct ControlLook: View {
                 .buttonStyle(.plain)
                 Button("Add") { show(.search(replacing: nil)) }.buttonStyle(Fill())
             }
-            IconButton(icon: "paintpalette", label: "Change look") { show(.looks) }
+            IconButton(icon: "gearshape", label: "Settings and looks") { show(.settings) }
         }
     }
 
@@ -101,10 +101,22 @@ struct ControlLook: View {
         switch model.tab {
         case .route:
             if model.hasCameras {
+                if let alerts = model.alerts {
+                    Button { if !model.incidents.isEmpty { show(.incidents) } } label: {
+                        HStack {
+                            Text(alerts).font(style.font(16, .semi)).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            if !model.incidents.isEmpty { Image(systemName: "chevron.right").font(.footnote.weight(.bold)) }
+                        }
+                        .foregroundStyle(style.alarm).padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(style.panel, in: .rect(cornerRadius: 5)).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).padding(.bottom, 6)
+                }
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
                     ForEach(model.legs) { leg in
                         Section {
-                            ForEach(leg.cameras) { tile($0, number: true) }
+                            ForEach(leg.cameras, id: \.camera.id) { tile($0.camera, number: true) }
                         } footer: {
                             Label(leg.to.name, systemImage: "flag.fill").font(style.font(16, .semi)).foregroundStyle(style.accent)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)

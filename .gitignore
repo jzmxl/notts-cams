@@ -3,3 +3,4 @@ ios/Info.plist
 ios/build
 ios/sim
 out
+ios/WidgetInfo.plist

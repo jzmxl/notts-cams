@@ -3,5 +3,5 @@
 set -e
 cd "$(dirname "$0")"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-${SWIFTC:-swiftc} -swift-version 5 -o "$T/test" ../ios/Sources/Core.swift main.swift
+${SWIFTC:-swiftc} -swift-version 5 -o "$T/test" ../ios/Shared/Core.swift main.swift
 "$T/test" "$PWD"
