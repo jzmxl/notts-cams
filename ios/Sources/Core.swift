@@ -74,6 +74,8 @@ enum Council {
     static func tidy(_ name: String) -> String {
         var s = name.replacingOccurrences(of: "\"", with: "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         for (a, b) in [("( ", "("), (" )", ")"), (",)", ")"), ("Rd/", "Rd /"), ("Road/", "Road /")] { s = s.replacingOccurrences(of: a, with: b) }
+        // One nickname has brackets of its own: "(Watermill) (Kingsmill Road / Coxmoor Road)".
+        if s.hasPrefix("("), let close = s.firstIndex(of: ")") { s.remove(at: close); s.removeFirst() }
         return s
     }
 }
@@ -148,7 +150,7 @@ struct Place {
     private init(_ name: String, _ lat: Double, _ lon: Double) { self.name = name; spot = Spot(lat: lat, lon: lon) }
 
     static let all: [Place] = [
-        .init("City centre", 52.954, -1.150), .init("Radford", 52.961, -1.176), .init("Lenton", 52.948, -1.180), .init("Sherwood", 52.981, -1.150),
+        .init("City centre", 52.954, -1.150), .init("Radford", 52.961, -1.176), .init("Lenton", 52.948, -1.180), .init("Dunkirk", 52.938, -1.184), .init("Wilford", 52.925, -1.161), .init("Sherwood", 52.981, -1.150),
         .init("Bulwell", 53.000, -1.196), .init("Basford", 52.979, -1.172), .init("Clifton", 52.908, -1.184), .init("Wollaton", 52.953, -1.215),
         .init("Bilborough", 52.968, -1.218), .init("Aspley", 52.973, -1.196), .init("St Ann's", 52.963, -1.136), .init("Sneinton", 52.950, -1.127),
         .init("The Meadows", 52.941, -1.148), .init("West Bridgford", 52.929, -1.128), .init("Beeston", 52.927, -1.214), .init("Chilwell", 52.917, -1.238),

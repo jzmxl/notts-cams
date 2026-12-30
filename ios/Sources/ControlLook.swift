@@ -40,7 +40,7 @@ struct ControlLook: View {
                         if model.stops.isEmpty {
                             Text("Address, postcode or road").font(style.font(17)).foregroundStyle(style.dim)
                         } else {
-                            Text(model.stops.map(\.name).joined(separator: " to ")).font(style.font(16, .semi)).lineLimit(1)
+                            Text(model.tripName).font(style.font(16, .semi)).lineLimit(1)
                             if model.plan == .ready { Text(model.summary).font(style.font(14)).foregroundStyle(style.dim).lineLimit(1).minimumScaleFactor(0.8) }
                         }
                     }

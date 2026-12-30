@@ -186,8 +186,9 @@ final class Model {
         let all = cameras
         let passed = await Task.detached { Route.perLeg(all, legs: lines.map { $0.map { Spot($0) } }) }.value
         return found.indices.map { i in
-            Leg(id: i, to: points[i + 1], line: lines[i], cameras: passed[i], seconds: found[i].expectedTravelTime, metres: found[i].distance,
-                roads: Route.numbers(in: [found[i].name] + found[i].steps.map(\.instructions)))
+            let numbers = Route.numbers(in: found[i].steps.map(\.instructions) + [found[i].name])
+            return Leg(id: i, to: points[i + 1], line: lines[i], cameras: passed[i], seconds: found[i].expectedTravelTime, metres: found[i].distance,
+                roads: numbers.isEmpty ? [found[i].name] : numbers)
         }
     }
 

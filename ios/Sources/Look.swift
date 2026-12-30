@@ -119,7 +119,8 @@ struct Root: View {
         .environment(\.show) { want in
             if case .camera(let c) = want { viewing = c } else { panel = want }
         }
-        .modifier(Dressed(style: style))
+        // White status bar text on the green sign.
+        .modifier(Dressed(style: style, bar: model.look == .sign ? .dark : nil))
         .task { openForTest() }
     }
 
@@ -137,11 +138,12 @@ struct Root: View {
 
 struct Dressed: ViewModifier {
     let style: Style
+    var bar: ColorScheme?
     func body(content: Content) -> some View {
         content
             .environment(\.style, style)
             .environment(\.colorScheme, style.scheme)
-            .preferredColorScheme(style.scheme)
+            .preferredColorScheme(bar ?? style.scheme)
             .tint(style.accent)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -222,6 +224,11 @@ struct RouteNote: View {
 extension Model {
     /// Stays true while the times are being refreshed.
     var hasCameras: Bool { !routeCameras.isEmpty }
+
+    var tripName: String {
+        guard let first = stops.first, let last = stops.last, stops.count > 1 else { return stops.first?.name ?? "" }
+        return "\(first.name) to \(last.name)"
+    }
 
     /// "23 min in traffic now, 9 km, 21 cameras"
     var summary: String {

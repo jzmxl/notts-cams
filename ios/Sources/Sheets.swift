@@ -60,14 +60,7 @@ struct SearchSheet: View {
                         Text("Couldn't search. Check your connection.").font(style.font(16)).foregroundStyle(style.dim).padding(.vertical, 14)
                     }
                     ForEach(finder.hits, id: \.self) { hit in
-                        row(hit.title, hit.subtitle, "mappin") {
-                            busy = true
-                            Task {
-                                let found = await finder.stop(for: hit)
-                                busy = false
-                                if let found { use(found) } else { lost = true }
-                            }
-                        }
+                        row(hit.title, hit.subtitle, "mappin") { choose(hit) }
                     }
                 }
             }
@@ -78,8 +71,23 @@ struct SearchSheet: View {
         .overlay { if busy { ProgressView().controlSize(.large) } }
         .disabled(busy)
         .onChange(of: text) { finder.look(for: text) }
-        .onAppear { typing = true }
+        .onAppear {
+            typing = true
+            text = UserDefaults.standard.string(forKey: "testQuery") ?? ""
+        }
+        .onChange(of: finder.hits) { _, hits in
+            if UserDefaults.standard.bool(forKey: "testPick"), !busy, let hit = hits.first { choose(hit) }
+        }
         .alert("Couldn't find that place", isPresented: $lost) { Button("OK") {} } message: { Text("Try a postcode or a nearby road.") }
+    }
+
+    private func choose(_ hit: MKLocalSearchCompletion) {
+        busy = true
+        Task {
+            let found = await finder.stop(for: hit)
+            busy = false
+            if let found { use(found) } else { lost = true }
+        }
     }
 
     private func use(_ stop: Stop) {

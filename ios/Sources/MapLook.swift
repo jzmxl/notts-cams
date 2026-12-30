@@ -96,12 +96,13 @@ struct MapLook: View {
 
     @ViewBuilder private var top: some View {
         if !onRoute {
-            SearchField(prompt: "Road or place", text: $query).shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+            SearchField(prompt: "Road or place", text: $query)
+                .background { RoundedRectangle(cornerRadius: style.radius).fill(.white).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
         } else if model.stops.count > 1 {
             HStack(spacing: 8) {
                 Button { show(.edit) } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("\(model.stops[0].name) to \(model.stops.last!.name)").font(style.font(16, .bold)).lineLimit(1)
+                        Text(model.tripName).font(style.font(16, .bold)).lineLimit(1)
                         Text(model.plan == .ready ? model.summary : "Tap to edit").font(style.font(14)).foregroundStyle(style.dim).lineLimit(2)
                     }
                     .multilineTextAlignment(.leading)
@@ -115,8 +116,7 @@ struct MapLook: View {
                 .buttonStyle(.plain)
             }
             .padding(6).padding(.leading, 10)
-            .background(.white, in: .rect(cornerRadius: 16))
-            .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+            .background { RoundedRectangle(cornerRadius: 16).fill(.white).shadow(color: .black.opacity(0.18), radius: 5, y: 2) }
         }
     }
 
@@ -133,9 +133,10 @@ struct MapLook: View {
             }
             Bar()
         }
-        .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20))
-        .background(alignment: .bottom) { Color.white.frame(height: 40).offset(y: 40) }
-        .shadow(color: .black.opacity(0.14), radius: 7, y: -2)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20).fill(.white)
+                .shadow(color: .black.opacity(0.14), radius: 7, y: -2).ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var index: Int { strip.firstIndex { $0.id == model.picked } ?? 0 }

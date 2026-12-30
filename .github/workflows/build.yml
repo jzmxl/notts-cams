@@ -31,9 +31,13 @@ jobs:
           xcrun simctl install "$ID" ios/sim/Build/Products/Debug-iphonesimulator/NottsCams.app
           APP=uk.co.jzmxl.nottscams
           snap() { n=$1; shift; xcrun simctl terminate "$ID" $APP 2>/dev/null || true; xcrun simctl launch "$ID" $APP "$@"; sleep ${WAIT:-30}; xcrun simctl io "$ID" screenshot "out/$n.png"; }
-          WAIT=60 snap empty -look sign
-          for l in sign map control; do for t in route all saved; do snap $l-$t -testTrip YES -look $l -tab $t; done; done
-          for p in looks edit search camera; do snap panel-$p -testTrip YES -look map -testPanel $p; done
+          # A first run from Radford: type an address, pick the first match, and see the cameras on the way.
+          xcrun simctl location "$ID" set 52.9610,-1.1760; xcrun simctl privacy "$ID" grant location $APP
+          WAIT=60 snap empty -look map
+          snap search -look map -testPanel search -testQuery "Arnold Leisure Centre"
+          WAIT=45 snap address -look sign -testPanel search -testQuery "Arnold Leisure Centre" -testPick YES
+          for l in sign map control; do snap $l-route -testTrip YES -look $l; snap $l-all -testTrip YES -look $l -tab all; done
+          snap camera -testTrip YES -look map -testPanel camera
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: build, path: "out/*.*" }
