@@ -5,7 +5,7 @@ An iPhone app for the traffic cameras in Nottingham and Nottinghamshire. Add one
 - **Install:** download `NottsCams.ipa` from the latest release and sign it with your own certificate. If your signing tool can't handle widgets, use `NottsCams-without-widgets.ipa`.
 - **Looks:** Road sign, Map and film strip, or Control room. Switch at any time in Settings.
 - **Pictures:** these are stills, not video. Each Nottinghamshire camera sends a new one roughly every 75 seconds, and the app shows the time it was taken.
-- **Busy rating:** the iPhone counts the vehicles in each picture. It leaves out places where cars are always parked, which were learned by watching each camera for a few hours. Fog, glare and darkness make it less accurate.
+- **Busy rating:** the iPhone counts the vehicles in each picture. It leaves out places where cars are always parked, which were learned by watching each camera for two hours on one afternoon. Fog, glare and darkness make it less accurate.
 - **Last half hour:** open a camera to play back the pictures the app has loaded.
 - **Roadworks and accidents:** motorways and trunk roads work straight away. Local roads need your own free TomTom key, added in Settings.
 - **Motorway cameras:** off until you turn them on in Settings. National Highways' pictures are Crown copyright. They are for your own private use, and none are kept in this repo or its downloads.
