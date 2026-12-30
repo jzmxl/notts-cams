@@ -24,12 +24,12 @@ actor VehicleCounter {
         return m
     }
 
-    func rate(_ picture: CGImage, camera: Camera) -> Rated? {
+    func rate(_ picture: CGImage, camera: Camera, taken: Date) -> Rated? {
         guard !failed else { return nil }
         do {
             let seen = learned[camera.id] ?? Learned(parked: [], usual: 0)
             let n = Learned.count(try find(in: picture), parked: seen.parked)
-            return Rated(count: n, busy: Learned.rate(n, usual: seen.usual, motorway: camera.source == .highways), at: .now)
+            return Learned.rate(n, usual: seen.usual, motorway: camera.source == .highways, dark: Sun.down(taken)).map { Rated(count: n, busy: $0, at: .now) }
         } catch {
             failed = true
             return nil

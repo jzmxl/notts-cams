@@ -54,6 +54,12 @@ check(Learned.count([(a, 0.9), (b, 0.5), (c, 0.8)], parked: []) == 2, "one vehic
 check(Learned.count([(a, 0.9), (c, 0.8)], parked: [b]) == 1, "parked cars do not count")
 check(Learned.rate(3, usual: 3, motorway: false) == .quiet && Learned.rate(6, usual: 3, motorway: false) == .steady && Learned.rate(10, usual: 3, motorway: false) == .busy, "ratings")
 check(Learned.rate(10, usual: 9, motorway: false) == .steady && Learned.rate(13, usual: 0, motorway: true) == .steady, "wide views and motorways need more")
+check(Learned.rate(0, usual: 3, motorway: false, dark: true) == nil && Learned.rate(7, usual: 3, motorway: false, dark: true) == .busy, "a low count in the dark is not called quiet")
+let when = ISO8601DateFormatter()
+for (t, down) in [("2026-12-30T16:00:00Z", false), ("2026-12-30T16:25:00Z", true), ("2026-12-30T07:45:00Z", true), ("2026-12-30T08:20:00Z", false),
+                  ("2026-06-21T20:30:00Z", false), ("2026-06-21T21:30:00Z", true), ("2026-06-21T04:00:00Z", false), ("2027-03-20T18:00:00Z", false), ("2027-03-20T18:45:00Z", true)] {
+    check(Sun.down(when.date(from: t)!) == down, "sun at \(t)")
+}
 check(Trend([8, 7, 4, 11, 15]) == .busier && Trend([12, 11, 4, 3]) == .clearing && Trend([5, 4, 5, 6]) == .same && Trend([1, 9]) == nil, "trend")
 
 let areas = Dictionary(grouping: cams, by: \.area).mapValues(\.count).sorted { $0.value > $1.value }

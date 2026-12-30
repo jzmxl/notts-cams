@@ -50,7 +50,7 @@ final class Feed {
         state = shot.blank ? .off : .ok
         if shot.blank { rated = nil; return }
         if same { return }
-        rated = shot.view.cgImage == nil ? nil : await VehicleCounter.shared.rate(shot.view.cgImage!, camera: camera)
+        rated = shot.view.cgImage == nil ? nil : await VehicleCounter.shared.rate(shot.view.cgImage!, camera: camera, taken: taken ?? .now)
         if let rated { Ratings.shared.note(rated, for: id) }
         await History.shared.add(data, camera: id, at: taken ?? .now, count: rated?.count)
     }

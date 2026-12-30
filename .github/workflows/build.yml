@@ -56,4 +56,4 @@ jobs:
       - name: Add the download
         env: { GH_TOKEN: "${{ github.token }}" }
         # Wait until the camera watching has been added.
-        run: test $(wc -c < ios/Shared/learned.json) -lt 100 || gh release create "v1.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts Cams 1.1 (${{ github.run_number }})" --notes "NottsCams.ipa is the app with its Home Screen widgets. If your signing tool can't handle widgets, use NottsCams-without-widgets.ipa. Both are unsigned, so sign with your own certificate."
+        run: test $(wc -c < ios/Shared/learned.json) -lt 100 || gh release create "v1.1.1-${{ github.run_number }}" out/*.ipa out/*.png --target "$GITHUB_SHA" --title "Notts Cams 1.1.1 (${{ github.run_number }})" --notes "NottsCams.ipa is the app with its Home Screen widgets. If your signing tool can't handle widgets, use NottsCams-without-widgets.ipa. Both are unsigned, so sign with your own certificate."

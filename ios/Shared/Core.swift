@@ -366,10 +366,24 @@ struct Learned: Codable {
     }
 
     /// A wide view sees more vehicles on an ordinary day, so it takes more to call it busy.
-    static func rate(_ count: Int, usual: Double, motorway: Bool) -> Busy {
-        let n = Double(count)
+    /// After dark distant vehicles are missed, so it takes fewer to call it busy, and a low count proves nothing.
+    static func rate(_ count: Int, usual: Double, motorway: Bool, dark: Bool = false) -> Busy? {
+        let n = Double(count) / (dark ? 0.7 : 1)
         if n >= max(motorway ? 22 : 9, usual * 1.6) { return .busy }
-        return n >= max(motorway ? 9 : 4, usual * 0.8) ? .steady : .quiet
+        return n >= max(motorway ? 9 : 4, usual * 0.8) ? .steady : dark ? nil : .quiet
+    }
+}
+
+/// Whether the sun is down in Nottinghamshire, to within a few minutes.
+enum Sun {
+    static func down(_ at: Date) -> Bool {
+        let days = at.timeIntervalSince1970 / 86_400 - 10_957.5, r = Double.pi / 180
+        let mean = (357.529 + 0.98560028 * days) * r
+        let long = (280.459 + 0.98564736 * days + 1.915 * sin(mean) + 0.02 * sin(2 * mean)) * r, tilt = 23.439 * r
+        let up = atan2(cos(tilt) * sin(long), cos(long)), north = asin(sin(tilt) * sin(long))
+        let turn = (280.46062 + 360.98564737 * days - 1.15) * r - up
+        let height = asin(sin(52.95 * r) * sin(north) + cos(52.95 * r) * cos(north) * cos(turn))
+        return height < -2 * r
     }
 }
 

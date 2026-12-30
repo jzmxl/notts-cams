@@ -49,7 +49,7 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Where it comes from")
                 } footer: {
-                    note("Traffic Cameras UK lists the motorway cameras, roadworks and incidents, from National Highways. Local roadworks are by TomTom. Vehicles are counted on this iPhone, with YOLOX.", style)
+                    note("Traffic Cameras UK lists the motorway cameras, roadworks and incidents, from National Highways. Local roadworks are by TomTom. Vehicles are counted on this iPhone, with YOLOX. After dark it can miss distant ones, so a road that may be quiet shows no rating.", style)
                 }
                 .font(style.font(17)).listRowBackground(style.panel)
             }

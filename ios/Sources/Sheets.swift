@@ -280,7 +280,7 @@ struct Viewer: View {
                 HStack(spacing: 14) {
                     Button(playing == nil ? "Play" : "Stop") { play() }.buttonStyle(Fill())
                     VStack(alignment: .leading, spacing: 0) {
-                        if let trend = Trend(moments.compactMap(\.count)) { Text(trend.rawValue).font(style.font(17, .semi)) }
+                        if Sun.down(moments[moments.count - 1].at) { Text("Too dark to compare").font(style.font(17, .semi)) } else if let trend = Trend(moments.compactMap(\.count)) { Text(trend.rawValue).font(style.font(17, .semi)) }
                         Text("Since \(moments[0].at.formatted(date: .omitted, time: .shortened))").font(style.font(15)).foregroundStyle(style.dim)
                     }
                     Spacer(minLength: 0)
@@ -330,7 +330,8 @@ struct Counted: View {
     var body: some View {
         let feed = Pictures.shared.feed(camera)
         if feed.state == .ok, let n = feed.rated?.count {
-            Text("\(n) vehicle\(n == 1 ? "" : "s"), \(feed.stamp)")
+            // Some are missed in the dark.
+            Text("\(n)\(Sun.down(feed.taken ?? .now) ? "+" : "") vehicle\(n == 1 ? "" : "s"), \(feed.stamp)")
         } else {
             Taken(camera: camera)
         }

@@ -1,7 +1,7 @@
 name: NottsCams
 options: { bundleIdPrefix: uk.co.jzmxl, deploymentTarget: { iOS: "18.0" } }
 settings:
-  base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1", MARKETING_VERSION: "1.1", CURRENT_PROJECT_VERSION: "1", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
+  base: { SWIFT_VERSION: "5.0", TARGETED_DEVICE_FAMILY: "1", MARKETING_VERSION: "1.1.1", CURRENT_PROJECT_VERSION: "1", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon }
 targets:
   NottsCams:
     type: application
